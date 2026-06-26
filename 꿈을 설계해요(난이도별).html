@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 질문 마인드맵</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #f8fafc;
+            overflow: hidden;
+            margin: 0;
+            padding: 0;
+        }
+        #canvas-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #f1f5f9;
+            background-image: radial-gradient(#cbd5e1 1.5px, transparent 1.5px);
+            background-size: 30px 30px;
+        }
+        #svg-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+        .mindmap-node {
+            position: absolute;
+            background: white;
+            padding: 10px 20px;
+            border-radius: 9999px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            font-weight: 500;
+            color: #1e293b;
+            cursor: grab;
+            user-select: none;
+            z-index: 10;
+            transform: translate(-50%, -50%);
+            border: 2px solid transparent;
+            transition: border-color 0.2s, transform 0.1s, opacity 0.3s ease-in;
+            white-space: nowrap;
+        }
+        .mindmap-node:active {
+            cursor: grabbing;
+        }
+        .mindmap-node.active-node {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+            box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.2);
+        }
+        .mindmap-node.root-node {
+            background-color: #3b82f6;
+            color: white;
+            font-size: 1.1rem;
+            font-weight: 700;
+        }
+        .mindmap-node.question-node {
+            background-color: #fffbeb; 
+            border: 2px dashed #fbbf24;
+            color: #92400e;
+            font-size: 0.95rem;
+            animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .mindmap-node.answered-node {
+            background-color: #f0fdf4;
+            border: 2px solid #22c55e;
+            color: #166534;
+        }
+        @keyframes popIn {
+            0% { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+            100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+        }
+        .typing-indicator span {
+            animation: blink 1.4s infinite both;
+            height: 6px;
+            width: 6px;
+            background: #94a3b8;
+            border-radius: 50%;
+            display: inline-block;
+            margin: 0 2px;
+        }
+        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes blink {
+            0% { opacity: 0.2; transform: scale(0.8); }
+            20% { opacity: 1; transform: scale(1.2); }
+            100% { opacity: 0.2; transform: scale(0.8); }
+        }
+        /* 스크롤바 꾸미기 */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body class="h-screen flex flex-col md:flex-row">
+
+    <!-- 왼쪽 AI 멘토 패널 -->
+    <div class="w-full md:w-96 bg-white shadow-2xl z-20 flex flex-col h-full border-r border-gray-200">
+        <div class="p-6 bg-blue-600 text-white rounded-br-3xl flex-shrink-0">
+            <h1 class="text-2xl font-bold mb-1">🧠 꿈 마인드맵</h1>
+            <p class="text-blue-100 text-sm">AI의 질문에 답하며 생각을 넓혀보세요.</p>
+        </div>
+
+        <div class="flex-1 p-6 flex flex-col gap-6 overflow-y-auto">
+            <!-- AI 질문 영역 -->
+            <div class="bg-blue-50 p-5 rounded-2xl border border-blue-100 relative">
+                <div class="absolute -top-3 -left-2 bg-blue-600 text-white text-xs font-bold px-2 py-1 rounded-full shadow-sm">AI 멘토</div>
+                <p id="ai-question" class="text-gray-800 text-lg font-medium leading-relaxed mt-2">
+                    안녕! 네가 이루고 싶은 가장 큰 꿈이나 목표는 무엇이니?<br>알려주면 내가 <b>맞춤형 질문</b>을 단계별로 던져줄게!
+                </p>
+                <div id="loading-indicator" class="typing-indicator hidden mt-3">
+                    <span></span><span></span><span></span>
+                </div>
+            </div>
+
+            <!-- 입력 영역 -->
+            <div class="mt-auto">
+                
+                <!-- 난이도 선택 영역 -->
+                <div id="difficulty-section" class="mb-5">
+                    <label class="block text-sm font-semibold text-gray-600 mb-2">난이도 선택</label>
+                    <div class="flex gap-2">
+                        <label class="flex-1 text-center cursor-pointer group">
+                            <input type="radio" name="difficulty" value="hard" class="peer hidden">
+                            <div class="p-2 border border-gray-200 rounded-xl peer-checked:bg-blue-600 peer-checked:border-blue-600 peer-checked:text-white text-gray-600 text-sm font-medium transition-all group-hover:bg-gray-50">상 (질문 많음)</div>
+                        </label>
+                        <label class="flex-1 text-center cursor-pointer group">
+                            <input type="radio" name="difficulty" value="medium" checked class="peer hidden">
+                            <div class="p-2 border border-gray-200 rounded-xl peer-checked:bg-blue-600 peer-checked:border-blue-600 peer-checked:text-white text-gray-600 text-sm font-medium transition-all group-hover:bg-gray-50">중 (보통)</div>
+                        </label>
+                        <label class="flex-1 text-center cursor-pointer group">
+                            <input type="radio" name="difficulty" value="easy" class="peer hidden">
+                            <div class="p-2 border border-gray-200 rounded-xl peer-checked:bg-blue-600 peer-checked:border-blue-600 peer-checked:text-white text-gray-600 text-sm font-medium transition-all group-hover:bg-gray-50">하 (객관식)</div>
+                        </label>
+                    </div>
+                </div>
+
+                <label id="inputLabel" class="block text-sm font-semibold text-gray-600 mb-2" for="answerInput">
+                    나의 큰 꿈 입력하기
+                </label>
+                
+                <!-- 객관식 보기 영역 -->
+                <div id="options-container" class="hidden flex-wrap gap-2 mb-3"></div>
+
+                <textarea id="answerInput" rows="3" 
+                    class="w-full p-4 bg-gray-50 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-shadow resize-none mb-3 text-gray-800" 
+                    placeholder="예: 생물학자, 게임 개발자, 혹은 행복한 사람"></textarea>
+
+                <button id="actionBtn" onclick="handleMainAction()" 
+                    class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 px-4 rounded-xl transition-transform transform active:scale-95 shadow-md flex justify-center items-center gap-2">
+                    <span id="btnText">✨ 마인드맵 시작하기</span>
+                </button>
+            </div>
+        </div>
+        
+        <div class="p-4 bg-gray-50 text-center text-xs text-gray-500 border-t border-gray-200 flex-shrink-0">
+            화면에 나타난 <b>점선 질문 상자</b>를 하나씩 클릭해서 대답해 보세요!
+        </div>
+    </div>
+
+    <!-- 오른쪽 마인드맵 캔버스 영역 -->
+    <div id="canvas-container" class="flex-1 relative">
+        <svg id="svg-layer"></svg>
+        <div id="nodes-layer" class="absolute inset-0 w-full h-full"></div>
+    </div>
+
+    <script>
+        const apiKey = ""; 
+
+        let nodes = [];
+        let activeParentId = null; 
+        let zIndexCounter = 100;
+        let appMode = 'INIT';
+
+        const canvas = document.getElementById('canvas-container');
+        const svgLayer = document.getElementById('svg-layer');
+        const nodesLayer = document.getElementById('nodes-layer');
+        const answerInput = document.getElementById('answerInput');
+        const actionBtn = document.getElementById('actionBtn');
+        const btnText = document.getElementById('btnText');
+        const inputLabel = document.getElementById('inputLabel');
+        const questionEl = document.getElementById('ai-question');
+        const loadingEl = document.getElementById('loading-indicator');
+        const difficultySection = document.getElementById('difficulty-section');
+        const optionsContainer = document.getElementById('options-container');
+
+        // 10대 청소년 인기 직업 10선 (하 난이도 초기 데이터)
+        const popularDreams = [
+            "크리에이터 (유튜버/스트리머)", 
+            "의사/간호사/의료인", 
+            "학교 선생님",
+            "소프트웨어 개발자 (앱/게임)", 
+            "웹툰 작가/일러스트레이터", 
+            "아이돌/배우/가수",
+            "프로게이머", 
+            "경찰관/소방관", 
+            "요리사/제빵사", 
+            "수의사/동물 훈련사"
+        ];
+
+        // 난이도 라디오 버튼 이벤트 (초기 꿈 객관식 보기 노출 처리)
+        document.querySelectorAll('input[name="difficulty"]').forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                if (appMode === 'INIT') {
+                    if (e.target.value === 'easy') {
+                        showInitialDreams();
+                    } else {
+                        hideOptions();
+                    }
+                }
+            });
+        });
+
+        // 초기 추천 직업 보여주기 함수
+        function showInitialDreams() {
+            optionsContainer.innerHTML = '';
+            popularDreams.forEach(dream => {
+                const btn = document.createElement('button');
+                // 시작 단계의 버튼은 시원한 파란색 계열로 디자인
+                btn.className = 'bg-blue-100 text-blue-800 border border-blue-300 rounded-lg px-3 py-1.5 text-sm hover:bg-blue-200 transition-colors text-left break-keep';
+                btn.innerText = dream;
+                btn.onclick = () => { 
+                    answerInput.value = dream; 
+                    answerInput.focus(); 
+                };
+                optionsContainer.appendChild(btn);
+            });
+            optionsContainer.classList.remove('hidden');
+            optionsContainer.classList.add('flex');
+            questionEl.innerHTML = "좋아! 객관식으로 쉽게 해보자.<br>아래 <b>추천 직업 버튼</b> 중에서 하나를 골라 누르거나, 직접 입력해도 돼!";
+        }
+
+        function hideOptions() {
+            optionsContainer.innerHTML = '';
+            optionsContainer.classList.add('hidden');
+            optionsContainer.classList.remove('flex');
+            if(appMode === 'INIT') {
+                questionEl.innerHTML = "안녕! 네가 이루고 싶은 가장 큰 꿈이나 목표는 무엇이니?<br>알려주면 내가 <b>맞춤형 질문</b>을 단계별로 던져줄게!";
+            }
+        }
+
+        async function getMindmapStructure(goal, difficulty) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            
+            // 난이도에 따른 프롬프트 및 JSON 포맷 설정
+            let difficultyInstruction = "중간 항목 질문은 3~5개, 소항목 질문도 3~5개씩 생성하세요.";
+            let jsonFormat = `
+            {
+                "root": "${goal} (또는 멋진 수식어를 붙인 목표)",
+                "medium_questions": [
+                    {
+                        "question": "중간 항목 질문",
+                        "small_questions": [ { "question": "소항목 질문 1" }, { "question": "소항목 질문 2" } ]
+                    }
+                ]
+            }`;
+
+            if (difficulty === 'hard') {
+                difficultyInstruction = "중간 항목 질문을 4~6개로 늘리고, 각 중간 항목의 소항목 질문도 4~6개씩 생성하여 더 넓고 깊은 사고를 유도하세요.";
+            } else if (difficulty === 'easy') {
+                difficultyInstruction = "학생이 쉽게 접근할 수 있도록 중간 항목 질문 2~3개, 소항목 질문 2~3개로 양을 줄이세요. 그리고 객관식으로 고를 수 있도록 각 질문마다 'options' 필드에 3~4개의 창의적인 예시 답변 배열을 반드시 포함하세요.";
+                jsonFormat = `
+                {
+                    "root": "${goal} (또는 멋진 수식어를 붙인 목표)",
+                    "medium_questions": [
+                        {
+                            "question": "중간 항목 질문",
+                            "options": ["예시답변 1", "예시답변 2", "예시답변 3"],
+                            "small_questions": [
+                                { "question": "소항목 질문 1", "options": ["예시 1", "예시 2", "예시 3"] }
+                            ]
+                        }
+                    ]
+                }`;
+            }
+
+            const systemPrompt = `당신은 학생의 진로 탐색을 돕는 멘토입니다. 학생의 목표: "${goal}"
+            이 목표를 구체화하기 위한 비전보드 마인드맵 질문들을 작성해주세요.
+            
+            ${difficultyInstruction}
+            
+            반드시 아래 JSON 구조로만 응답하세요:
+            ${jsonFormat}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: "JSON 마인드맵 생성" }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                generationConfig: { responseMimeType: "application/json" }
+            };
+
+            let retries = 3;
+            let delay = 1000;
+
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    
+                    if (!response.ok) throw new Error(`API 오류`);
+                    
+                    const result = await response.json();
+                    return JSON.parse(result.candidates[0].content.parts[0].text);
+                } catch (e) {
+                    if (i === retries - 1) {
+                        return {
+                            "root": `목표: ${goal}`,
+                            "medium_questions": [
+                                { 
+                                    "question": "무엇을 준비해야 할까?", 
+                                    "options": ["관련 책 읽기", "동아리 가입하기", "자격증 알아보기"],
+                                    "small_questions": [{ "question": "가장 필요한 지식은?", "options": ["전문 지식", "외국어", "컴퓨터"] }]
+                                }
+                            ]
+                        };
+                    }
+                    await new Promise(r => setTimeout(r, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        async function handleMainAction() {
+            const text = answerInput.value.trim();
+            if (!text) {
+                alert("내용을 입력해주세요!");
+                answerInput.focus();
+                return;
+            }
+
+            if (appMode === 'INIT') {
+                const selectedDifficulty = document.querySelector('input[name="difficulty"]:checked').value;
+                setLoadingState(true, "AI가 너의 꿈에 맞는 맞춤형 질문을 고민하고 있어...");
+                
+                const mapData = await getMindmapStructure(text, selectedDifficulty);
+                buildInitialNodes(mapData);
+                
+                appMode = 'ANSWER';
+                difficultySection.style.display = 'none'; // 난이도 선택 숨기기
+                hideOptions(); // 초기 객관식 버튼들 숨기기
+                
+                questionEl.innerHTML = "첫 번째 질문들이 도착했어!<br>캔버스에서 <b>점선으로 된 상자</b>를 클릭하고 너만의 답을 채워보자.";
+                answerInput.value = '';
+                answerInput.placeholder = "선택한 질문에 대한 나의 대답은...";
+                inputLabel.innerText = "나의 대답";
+                btnText.innerText = "✏️ 내 대답으로 채우기";
+                
+                setLoadingState(false);
+            } else if (appMode === 'ANSWER') {
+                if (!activeParentId) {
+                    alert("먼저 답을 달거나 수정하고 싶은 상자를 클릭해주세요!");
+                    return;
+                }
+                
+                const targetNode = nodes.find(n => n.id === activeParentId);
+                
+                if (targetNode && targetNode.isRoot) {
+                    alert("가장 중심이 되는 큰 꿈은 처음 정한 그대로 두는 게 좋아!");
+                    return;
+                }
+
+                if (targetNode && (targetNode.type === 'question' || targetNode.type === 'answered')) {
+                    const isEditing = targetNode.type === 'answered';
+                    targetNode.text = text;
+                    targetNode.type = 'answered'; 
+                    
+                    let aiMessage = "좋아! 빈칸이 채워지고 있어.<br>남은 점선 상자도 마저 클릭해서 대답해볼까?";
+                    if (isEditing) {
+                        aiMessage = "답변이 멋지게 수정되었어!<br>다른 상자도 계속 확인해볼까?";
+                    }
+
+                    if (targetNode.level === 'medium') {
+                        const mediumNodes = nodes.filter(n => n.level === 'medium');
+                        const allMediumAnswered = mediumNodes.every(n => n.type === 'answered');
+                        
+                        if (allMediumAnswered) {
+                            revealSmallQuestions(); 
+                            if (!isEditing) {
+                                aiMessage = "🎉 우와! 중간 질문을 모두 완성했어!<br>이제 각 항목에 연결된 <b>더 구체적인 꼬리 질문들</b>이 새로 나타났어. 이어서 꽉꽉 채워볼까?";
+                            }
+                        }
+                    } else if (targetNode.level === 'small') {
+                        const smallNodes = nodes.filter(n => n.level === 'small');
+                        const allSmallAnswered = smallNodes.every(n => n.type === 'answered');
+                        if (allSmallAnswered) {
+                            aiMessage = "🎊 대단해! 모든 비전 보드 질문을 완성했어!<br>너의 꿈을 향한 멋진 지도가 완성되었네. 꼭 이루어질 거야!";
+                        } else if (!isEditing) {
+                            aiMessage = "구체적인 생각 너무 좋아!<br>다른 세부 질문들도 계속 꼼꼼히 채워보자.";
+                        }
+                    }
+
+                    renderNodes();
+                    updateLines();
+                    
+                    answerInput.value = '';
+                    hideOptions(); // 보기 닫기
+                    btnText.innerText = "✏️ 내 대답으로 채우기";
+                    questionEl.innerHTML = aiMessage;
+                }
+            }
+        }
+
+        function setLoadingState(isLoading, msg = "") {
+            if (isLoading) {
+                actionBtn.disabled = true;
+                actionBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                questionEl.classList.add('opacity-50');
+                if(msg) questionEl.innerText = msg;
+                loadingEl.classList.remove('hidden');
+            } else {
+                actionBtn.disabled = false;
+                actionBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                questionEl.classList.remove('opacity-50');
+                loadingEl.classList.add('hidden');
+                answerInput.focus();
+            }
+        }
+
+        function buildInitialNodes(data) {
+            nodes = []; 
+            const canvasRect = canvas.getBoundingClientRect();
+            const centerX = canvasRect.width / 2;
+            const centerY = canvasRect.height / 2;
+            
+            const rootId = 'root_' + Date.now();
+            nodes.push({
+                id: rootId,
+                text: data.root,
+                x: centerX,
+                y: centerY,
+                parentId: null,
+                isRoot: true,
+                type: 'answered',
+                level: 'root'
+            });
+
+            const medCount = data.medium_questions.length;
+            const radius1 = 200; 
+
+            data.medium_questions.forEach((mq, i) => {
+                const medAngle = (Math.PI * 2 / medCount) * i;
+                const mx = centerX + radius1 * Math.cos(medAngle);
+                const my = centerY + radius1 * Math.sin(medAngle);
+                
+                const medId = 'med_' + i + '_' + Date.now();
+                nodes.push({
+                    id: medId,
+                    text: mq.question,
+                    options: mq.options || null, 
+                    x: Math.max(120, Math.min(mx, canvasRect.width - 120)),
+                    y: Math.max(60, Math.min(my, canvasRect.height - 60)),
+                    parentId: rootId,
+                    isRoot: false,
+                    type: 'question', 
+                    level: 'medium',
+                    hiddenSmallQuestions: mq.small_questions 
+                });
+            });
+
+            renderNodes();
+            updateLines();
+        }
+
+        function revealSmallQuestions() {
+            const mediumNodes = nodes.filter(n => n.level === 'medium');
+            const radius2 = 240; 
+
+            const rootNode = nodes.find(n => n.isRoot);
+
+            mediumNodes.forEach((medNode) => {
+                if (!medNode.hiddenSmallQuestions) return;
+                const smallCount = medNode.hiddenSmallQuestions.length;
+                if (smallCount === 0) return;
+
+                const angleToRoot = Math.atan2(medNode.y - rootNode.y, medNode.x - rootNode.x);
+                const spreadAngle = Math.PI / 1.4; 
+                const startAngle = angleToRoot - spreadAngle / 2;
+
+                medNode.hiddenSmallQuestions.forEach((sq, j) => {
+                    const step = smallCount > 1 ? spreadAngle / (smallCount - 1) : 0;
+                    const smallAngle = startAngle + step * j;
+                    
+                    const sqText = typeof sq === 'string' ? sq : sq.question;
+                    const sqOptions = sq.options || null;
+
+                    nodes.push({
+                        id: 'small_' + medNode.id + '_' + j + '_' + Date.now(),
+                        text: sqText,
+                        options: sqOptions,
+                        x: Math.max(100, Math.min(medNode.x + radius2 * Math.cos(smallAngle), canvas.getBoundingClientRect().width - 100)),
+                        y: Math.max(50, Math.min(medNode.y + radius2 * Math.sin(smallAngle), canvas.getBoundingClientRect().height - 50)),
+                        parentId: medNode.id,
+                        isRoot: false,
+                        type: 'question',
+                        level: 'small'
+                    });
+                });
+
+                medNode.hiddenSmallQuestions = [];
+            });
+        }
+
+        function setActiveNode(id) {
+            activeParentId = id;
+            document.querySelectorAll('.mindmap-node').forEach(el => {
+                if (el.dataset.id === id) {
+                    el.classList.add('active-node');
+                } else {
+                    el.classList.remove('active-node');
+                }
+            });
+
+            const targetNode = nodes.find(n => n.id === id);
+            
+            optionsContainer.innerHTML = '';
+            if (targetNode && targetNode.options && targetNode.options.length > 0) {
+                targetNode.options.forEach(opt => {
+                    const btn = document.createElement('button');
+                    // AI 질문의 답변 보기는 노란색 계열
+                    btn.className = 'bg-yellow-100 text-yellow-800 border border-yellow-300 rounded-lg px-3 py-1.5 text-sm hover:bg-yellow-200 transition-colors text-left break-keep';
+                    btn.innerText = opt;
+                    btn.onclick = () => { answerInput.value = opt; answerInput.focus(); };
+                    optionsContainer.appendChild(btn);
+                });
+                optionsContainer.classList.remove('hidden');
+                optionsContainer.classList.add('flex');
+            } else {
+                hideOptions();
+            }
+
+            if (targetNode) {
+                if (targetNode.isRoot) {
+                    questionEl.innerHTML = `나의 큰 꿈:<br><b>"${targetNode.text}"</b><br><br>가장 중심이 되는 꿈이야! (이건 수정할 수 없어)`;
+                    answerInput.value = '';
+                    actionBtn.disabled = true;
+                    btnText.innerText = "수정 불가";
+                } else if (targetNode.type === 'question') {
+                    let extraMsg = targetNode.options ? "보기를 클릭하거나 직접 대답을 적어봐!" : "여기에 너의 생각을 대답으로 적어봐!";
+                    questionEl.innerHTML = `선택한 질문:<br><b>"${targetNode.text}"</b><br><br>${extraMsg}`;
+                    answerInput.value = '';
+                    actionBtn.disabled = false;
+                    btnText.innerText = "✏️ 내 대답으로 채우기";
+                    answerInput.focus();
+                } else if (targetNode.type === 'answered') {
+                    questionEl.innerHTML = `작성한 답변:<br><b>"${targetNode.text}"</b><br><br>내용을 수정하고 싶다면 아래 입력창을 고치고 버튼을 눌러줘!`;
+                    answerInput.value = targetNode.text; 
+                    actionBtn.disabled = false;
+                    btnText.innerText = "✏️ 답변 수정하기";
+                    answerInput.focus();
+                }
+            }
+        }
+
+        function renderNodes() {
+            nodesLayer.innerHTML = '';
+            
+            nodes.forEach(node => {
+                const div = document.createElement('div');
+                let typeClass = '';
+                if (node.isRoot) typeClass = 'root-node';
+                else if (node.type === 'question') typeClass = 'question-node';
+                else if (node.type === 'answered') typeClass = 'answered-node';
+
+                div.className = `mindmap-node ${typeClass} ${node.id === activeParentId ? 'active-node' : ''}`;
+                div.innerText = node.text;
+                div.dataset.id = node.id;
+                div.style.left = `${node.x}px`;
+                div.style.top = `${node.y}px`;
+                div.style.zIndex = zIndexCounter++;
+
+                div.addEventListener('mousedown', (e) => {
+                    setActiveNode(node.id);
+                });
+                
+                div.addEventListener('touchstart', (e) => {
+                    setActiveNode(node.id);
+                }, {passive: true});
+
+                makeDraggable(div, node);
+                nodesLayer.appendChild(div);
+            });
+        }
+
+        function updateLines() {
+            svgLayer.innerHTML = ''; 
+            
+            nodes.forEach(node => {
+                if (node.parentId) {
+                    const parent = nodes.find(n => n.id === node.parentId);
+                    if (parent) {
+                        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                        
+                        const dx = node.x - parent.x;
+                        const dy = node.y - parent.y;
+                        const curveFactor = 0.5; 
+                        const cx = parent.x + dx * curveFactor;
+                        const cy = parent.y; 
+                        
+                        const d = `M ${parent.x} ${parent.y} C ${cx} ${parent.y}, ${node.x - dx*curveFactor} ${node.y}, ${node.x} ${node.y}`;
+                        
+                        path.setAttribute('d', d);
+                        path.setAttribute('stroke', '#cbd5e1'); 
+                        path.setAttribute('stroke-width', '3');
+                        path.setAttribute('fill', 'none');
+                        path.setAttribute('stroke-linecap', 'round');
+                        
+                        svgLayer.appendChild(path);
+                    }
+                }
+            });
+        }
+
+        function makeDraggable(element, nodeObj) {
+            let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
+
+            element.addEventListener('mousedown', dragMouseDown);
+            element.addEventListener('touchstart', dragMouseDown, { passive: false });
+
+            function dragMouseDown(e) {
+                e.preventDefault();
+                zIndexCounter++;
+                element.style.zIndex = zIndexCounter;
+
+                let clientX = e.type === 'touchstart' ? e.touches[0].clientX : e.clientX;
+                let clientY = e.type === 'touchstart' ? e.touches[0].clientY : e.clientY;
+
+                pos3 = clientX;
+                pos4 = clientY;
+
+                document.addEventListener('mouseup', closeDragElement);
+                document.addEventListener('mousemove', elementDrag);
+                document.addEventListener('touchend', closeDragElement);
+                document.addEventListener('touchmove', elementDrag, { passive: false });
+            }
+
+            function elementDrag(e) {
+                e.preventDefault();
+                let clientX = e.type === 'touchmove' ? e.touches[0].clientX : e.clientX;
+                let clientY = e.type === 'touchmove' ? e.touches[0].clientY : e.clientY;
+
+                pos1 = pos3 - clientX;
+                pos2 = pos4 - clientY;
+                pos3 = clientX;
+                pos4 = clientY;
+
+                nodeObj.x = nodeObj.x - pos1;
+                nodeObj.y = nodeObj.y - pos2;
+
+                element.style.top = nodeObj.y + "px";
+                element.style.left = nodeObj.x + "px";
+
+                updateLines();
+            }
+
+            function closeDragElement() {
+                document.removeEventListener('mouseup', closeDragElement);
+                document.removeEventListener('mousemove', elementDrag);
+                document.removeEventListener('touchend', closeDragElement);
+                document.removeEventListener('touchmove', elementDrag);
+            }
+        }
+
+        answerInput.addEventListener('keypress', function (e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                if(!actionBtn.disabled) handleMainAction();
+            }
+        });
+    </script>
+</body>
+</html>
